@@ -25,6 +25,12 @@
   products = products.filter(p => p.active !== false);
   if (!products.length) products = defaultProducts;
 
+  // Shared catalog can change while the page is open (admin adds an item); re-read before answering.
+  function refreshProducts() {
+    const fresh = getProducts().filter(p => p.active !== false);
+    products = fresh.length ? fresh : defaultProducts;
+  }
+
   const KB = {
     pricing: "Pricing ₹3,899/din se start. Multi-day discount bhi hai — 3 din = 15% off, 7+ din = 25% off. Login (member) karne par uske upar 10% member discount bhi milta hai. Mainpuri aur Etawah me delivery hamesha free.",
     delivery: "Mainpuri aur Etawah me next-day delivery free. Tumhare event se 1-2 din pehle hi piece pahunch jata hai.",
@@ -270,7 +276,7 @@
       if (a.enough) badge = `<div class="chat-avail good">Available · ${a.available} of ${a.total} bache hain</div>`;
       else badge = `<div class="chat-avail bad">Is window me shayad booked hai</div>`;
     }
-    card.innerHTML = `<img src="${esc(p.img)}" alt="${esc(p.name)}"><div class="chat-product-card-body"><h5>${esc(p.name)}</h5><div class="chat-card-price">${fmt(eff(p))}/din — ${p.category}${(p.discount > 0 ? ' <s style="opacity:.6">' + fmt(p.price) + '</s> · ' + p.discount + '% OFF' : '')}</div><div class="chat-card-note">3+ din 15% off · 7 din 25% off</div>${(p.for_sale && Number(p.sale_price) > 0 ? `<div class="chat-card-note" style="color:var(--gold)">Kharidna ho to detail page par Buy dabao — ${fmt(p.sale_price)} one-time</div>` : '')}${badge}<a href="${p.link || '/piece/' + encodeURIComponent(p.id)}">Dekho aur rent karo</a></div>`;
+    card.innerHTML = `<img loading="lazy" decoding="async" src="${esc(p.img)}" alt="${esc(p.name)}"><div class="chat-product-card-body"><h5>${esc(p.name)}</h5><div class="chat-card-price">${fmt(eff(p))}/din — ${p.category}${(p.discount > 0 ? ' <s style="opacity:.6">' + fmt(p.price) + '</s> · ' + p.discount + '% OFF' : '')}</div><div class="chat-card-note">3+ din 15% off · 7 din 25% off</div>${(p.for_sale && Number(p.sale_price) > 0 ? `<div class="chat-card-note" style="color:var(--gold)">Kharidna ho to detail page par Buy dabao — ${fmt(p.sale_price)} one-time</div>` : '')}${badge}<a href="${p.link || '/piece/' + encodeURIComponent(p.id)}">Dekho aur rent karo</a></div>`;
     return card;
   }
 
@@ -413,6 +419,7 @@
 
   // ---------- intents ----------
   function runIntent(text) {
+    refreshProducts();
     const t = text.toLowerCase().trim();
 
     if (/^(hi|hii+|hello|hey|yo|namaste|namaskar|pranaam|salaam|hola|ji)\b/.test(t) || t === 'hi') {
@@ -730,11 +737,13 @@
     try { const c = JSON.parse(localStorage.getItem(AI_KEY) || 'null'); return c || DEFAULT_AI; } catch (e) { return DEFAULT_AI; }
   }
   function askLLM(text) {
+    refreshProducts();
     const cfg = getAI();
     if (!cfg || !cfg.enabled || !cfg.key) return Promise.resolve(null);
     const cats = topCategories().filter(Boolean);
     const pool = (cats.length ? products.filter(p => cats.indexOf(p.category) >= 0) : products).slice(0, 20);
-    const catalog = (pool.length ? pool : products.slice(0, 20)).map(p => ({ name: p.name, category: p.category, price: eff(p), gender: p.gender, occasion: prop(p, 'occasion'), style: prop(p, 'style') }));
+    // Full item info so newly added clothes are answerable without editing the bot.
+    const catalog = (pool.length ? pool : products.slice(0, 20)).map(p => ({ name: p.name, category: p.category, price: eff(p), stock: p.stock, budget: p.budget, gender: p.gender, occasion: prop(p, 'occasion'), style: prop(p, 'style'), desc: p.desc || p.description || '' }));
     const system = 'You are Styla, a shopping helper for Rent-RO-Vastra, an Indian designer rental brand. Reply in Roman-script Hinglish (Latin letters), casual and normal — like a helpful friend on WhatsApp. Plain text only: no emojis, no markdown, no asterisks, no bold. Keep it to 1-3 short lines, under 60 words, prices with ₹ per day. If the user wants products, name up to 3. Never invent delivery, refund or discount policies: if you do not know, say the team will confirm. THIS CUSTOMER: ' + customerCard() + '. Catalog: ' + JSON.stringify(catalog);
     return fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=' + encodeURIComponent(cfg.key), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },

@@ -773,7 +773,7 @@
                 <input type="text" id="lookUrl" placeholder="…or paste video / YouTube link (https://…)" style="flex:1;min-width:240px;padding:14px 18px;background:var(--dark2);border:1px solid rgba(201,169,110,0.2);color:var(--text);font-family:var(--sans);font-size:0.9rem;border-radius:8px;">
               </div>
               <span id="lookUpInfo" style="display:block;margin-top:8px;font-size:.72rem;color:var(--text-muted);"></span>
-              <div id="lookPreview" style="margin-top:12px;display:none;max-width:220px;border:1px solid rgba(201,169,110,0.25);"><img id="lookPreviewImg" alt="Client look preview" style="width:100%;display:block;"></div>
+              <div id="lookPreview" style="margin-top:12px;display:none;max-width:220px;border:1px solid rgba(201,169,110,0.25);"><img loading="lazy" decoding="async" id="lookPreviewImg" alt="Client look preview" style="width:100%;display:block;"></div>
             </div>
           </div>
           <button class="btn-primary" id="lookSave" style="margin-top:8px;">Add to Gallery</button>
@@ -985,6 +985,16 @@ https://images.unsplash.com/photo-2?w=600&q=80"></textarea>
     function getPass() { return localStorage.getItem(LS_PASS) || DEFAULT_PASS; }
 
     function setPass(p) { localStorage.setItem(LS_PASS, p); }
+    // Same shared catalog as the customer pages — a product added here reaches every browser.
+    (function () {
+      const c = window.__CATALOG__;
+      if (!c) return;
+      if (Array.isArray(c.products)) localStorage.setItem(LS_PRODUCTS, JSON.stringify(c.products));
+      if (Array.isArray(c.orders)) localStorage.setItem(LS_ORDERS, JSON.stringify(c.orders));
+    })();
+    function pushCatalog(part) {
+      try { fetch('/api/catalog', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) }).catch(() => {}); } catch (e) {}
+    }
 function getProducts() {
       const d = JSON.parse(localStorage.getItem(LS_PRODUCTS) || 'null') || defaultProducts;
       return d.map(p => {
@@ -997,12 +1007,12 @@ function getProducts() {
         return p;
       });
     }
-    function saveProducts(p) { localStorage.setItem(LS_PRODUCTS, JSON.stringify(p)); }
+    function saveProducts(p) { localStorage.setItem(LS_PRODUCTS, JSON.stringify(p)); pushCatalog({ products: p }); }
 function getOrders() {
       const d = localStorage.getItem(LS_ORDERS);
       return d ? JSON.parse(d) : defaultOrders;
     }
-    function saveOrders(o) { localStorage.setItem(LS_ORDERS, JSON.stringify(o)); }
+    function saveOrders(o) { localStorage.setItem(LS_ORDERS, JSON.stringify(o)); pushCatalog({ orders: o }); }
     function stockAvailability(productId, startDate, endDate) {
       const product = getProducts().find(p => p.id === productId);
       if (!product) return { total: 0, booked: 0, available: 0, enough: false };
@@ -1226,7 +1236,7 @@ renderProducts();
         const low = free <= 1;
         return `
         <tr>
-          <td><img src="${esc(p.img)}" class="thumb" alt="${esc(p.name)}"></td>
+          <td><img loading="lazy" decoding="async" src="${esc(p.img)}" class="thumb" alt="${esc(p.name)}"></td>
           <td>${esc(p.name)}</td>
           <td>${esc(p.category)}</td>
           <td><strong style="color:var(--gold)">₹${p.price}</strong>${p.discount > 0 ? '<br><span style="color:#4CAF50;font-size:0.72rem;">' + p.discount + '% OFF → ₹' + Math.round(p.price * (1 - p.discount / 100)) + '</span>' : ''}${p.for_sale && p.sale_price > 0 ? '<br><span style="color:#E8D5B0;font-size:0.72rem;">FOR SALE ₹' + p.sale_price + '</span>' : ''}</td>
@@ -1294,7 +1304,7 @@ renderProducts();
       document.getElementById('pImagesPreview').innerHTML = urls.map((u, i) =>
         '<button type="button" data-make-main="' + i + '" title="' + (i ? 'Isko main image banao' : 'Yehi main image hai') + '" ' +
         'style="position:relative;padding:0;cursor:pointer;background:none;border:1px solid ' + (i ? 'rgba(201,169,110,0.25)' : '#C9A96E') + ';border-radius:8px;overflow:hidden;">' +
-        '<img src="' + u + '" alt="' + (i ? 'Gallery image ' + i : 'Main image') + '" style="width:64px;height:78px;object-fit:cover;display:block;opacity:' + (i ? '0.7' : '1') + '" onerror="this.style.opacity=0.2">' +
+        '<img loading="lazy" decoding="async" src="' + u + '" alt="' + (i ? 'Gallery image ' + i : 'Main image') + '" style="width:64px;height:78px;object-fit:cover;display:block;opacity:' + (i ? '0.7' : '1') + '" onerror="this.style.opacity=0.2">' +
         '<span style="position:absolute;left:0;right:0;bottom:0;background:' + (i ? 'rgba(0,0,0,.7)' : '#C9A96E') + ';color:' + (i ? '#E8D5B0' : '#000') + ';font-size:.55rem;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 0;">' + (i ? 'Gallery' : 'Main') + '</span>' +
         '</button>').join('');
       document.querySelectorAll('#pImagesPreview [data-make-main]').forEach(b => {
@@ -1410,7 +1420,7 @@ products[idx] = { ...products[idx], name, category, price, discount, stock, img,
         '<td style="width:70px"><div style="width:56px;height:70px;overflow:hidden;border:1px solid rgba(201,169,110,.25);background:#000;">' +
           (u.kind === 'video' || u.kind === 'youtube'
             ? '<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:var(--gold);font-size:1.1rem;">▶</div>'
-            : '<img src="' + esc(u.media) + '" alt="' + esc(u.caption || u.name || 'Client look') + '" style="width:100%;height:100%;object-fit:cover;">') +
+            : '<img loading="lazy" decoding="async" src="' + esc(u.media) + '" alt="' + esc(u.caption || u.name || 'Client look') + '" style="width:100%;height:100%;object-fit:cover;">') +
         '</div></td>' +
         '<td><strong style="color:var(--white)">' + esc(u.name || '—') + '</strong>' + (u.city ? '<br><span style="font-size:.7rem;color:var(--gold);letter-spacing:1px;">' + esc(u.city) + '</span>' : '') + '</td>' +
         '<td style="font-size:.78rem;color:var(--text-muted);max-width:260px;">' + esc(u.caption || '—') + '</td>' +

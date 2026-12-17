@@ -5,6 +5,6 @@
   "description": "Rent-RO-Vastra — static frontend with an incremental backend (auth first)",
   "scripts": {
     "start": "node server.js",
-    "test": "node test-auth.js"
+    "test": "node test-auth.js && node test-shop.js"
   }
 }

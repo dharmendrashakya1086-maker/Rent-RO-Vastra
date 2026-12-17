@@ -138,7 +138,7 @@ let subtotal = 0;
         const priceTxt = buy
           ? '₹' + item.price + ' × ' + qty + ' pc = <strong>₹' + total.toFixed(2) + '</strong> <span style="font-size:0.75rem;opacity:.7;">(one-time purchase)</span>'
           : '₹' + item.price + '/day x ' + days + ' days x ' + qty + ' pc = <strong>₹' + total.toFixed(2) + '</strong>' + (save > 0 ? ' <span style="color:#4CAF50;font-size:0.75rem;">(' + offPct + '% off)</span>' : '');
-        return '<div class="order-item"><img src="' + item.img + '" alt=""><div style="flex:1;"><div class="order-item-name">' + item.name + '</div><div class="order-item-price">' + priceTxt + '</div>' + sizeSel + '</div><button class="order-item-remove" data-idx="' + i + '">Remove</button></div>';
+        return '<div class="order-item"><img loading="lazy" decoding="async" src="' + item.img + '" alt=""><div style="flex:1;"><div class="order-item-name">' + item.name + '</div><div class="order-item-price">' + priceTxt + '</div>' + sizeSel + '</div><button class="order-item-remove" data-idx="' + i + '">Remove</button></div>';
       }).join('');
 
       const total = subtotal;
@@ -216,7 +216,7 @@ document.getElementById('checkoutForm').addEventListener('submit', e => {
           try { bounceCart(); } catch (e) {}
         };
         {
-          const orders = JSON.parse(localStorage.getItem('luxe_orders') || '[]');
+          const orders = getOrders();
           items.forEach(it => orders.push({
             id: Date.now() + Math.random(), name: coName, email: coEmail, phone: coPhone,
             addr: coAddr, city: coCity, zip: coZip, item: it.name, img: it.img, productId: it.productId,
@@ -224,7 +224,7 @@ document.getElementById('checkoutForm').addEventListener('submit', e => {
             dates: it.type === 'buy' ? 'Purchase' : (it.startDate || 'TBD') + ' — ' + (it.endDate || 'TBD'), total: it.total,
             status: 'Pending', type: it.type || 'rent', userEmail: u ? u.email : ''
           }));
-          localStorage.setItem('luxe_orders', JSON.stringify(orders));
+          saveOrders(orders);
 doneSuccess();
         }
       });

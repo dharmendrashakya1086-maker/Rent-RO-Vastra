@@ -1,8 +1,9 @@
 # Rent-RO-Vastra — static frontend + incremental backend
 
 The site is a plain HTML/CSS/JS frontend with a backend being added one piece at
-a time. **Piece 1 (done): authentication.** Everything else (cart, orders,
-messages, admin, AI) is still browser-local and will get its own piece later.
+a time. **Done: authentication (piece 1) and the shared product/stock/orders
+catalog (piece 2).** Cart, messages, reviews and client looks are still
+browser-local and will get their own piece later.
 
 ## Run it
 
@@ -16,7 +17,9 @@ The server also serves the static pages, so clean URLs like `/login`,
 `/collection` and `/account` work. Open it at **http://localhost:3010** (use
 `localhost`, not `127.0.0.1` — Firebase authorizes `localhost` by default).
 
-Tests: `npm test` (starts the server on a throwaway port and data file).
+Tests: `npm test` (starts the server on a throwaway port and data file). If your
+PowerShell blocks `npm.ps1`, run `node test-auth.js` and `node test-shop.js`
+directly.
 
 ## Piece 1 — authentication (Firebase)
 
@@ -62,21 +65,52 @@ Without them the server logs the code to its console and returns it in the
 response for local testing only (`delivery: "dev"`). Verify `BREVO_FROM` as a
 sender in Brevo first, otherwise sends fail with a 502.
 
+## Piece 2 — shared catalog (products / stock / orders)
+
+Products and orders now have one server-side copy in `data/shop.json` (gitignored),
+so an item added in `admin.html` reaches **every browser and every user** —
+including the Styla chatbot, which re-reads the live list before answering and
+sends full item info (price, stock, category, occasion, style, description) to
+Gemini. No bot-code change is needed for a new cloth.
+
+- `GET /api/catalog` → `{ products, orders }`. A key is `null` until that side has
+  ever been written, so a fresh server never wipes an existing browser copy.
+- `PUT /api/catalog` with `{ products: [...] }` and/or `{ orders: [...] }` replaces
+  that whole array (capped at 1000 products / 5000 orders) — matches the admin
+  save pattern. `saveProducts()` / `saveOrders()` in `store.js` and `admin.html`
+  push here automatically.
+- Every served HTML page gets `window.__CATALOG__` injected before `</head>`.
+  `store.js` adopts it synchronously at load and re-polls `/api/catalog` every
+  60s, so open customer tabs pick up new items without a reload. `localStorage`
+  stays as the fast cache used by the existing synchronous pages.
+
+Note: the collection/home cards are still hardcoded in HTML, so a brand-new item
+is answerable by the chatbot (and clickable from its result card) but does not
+appear as a new card on `/collection` until that page is made dynamic.
+
+**Security:** `PUT /api/catalog` is currently unauthenticated — anyone who knows
+the endpoint can overwrite the catalog or orders. Add admin authorization before
+exposing this on a public site with real data.
+
+**Persistence:** Render's free plan has ephemeral disk, so `data/shop.json` (and
+`data/auth.json`) are lost on redeploy unless a persistent disk is attached.
+
 ## Still to add (one piece at a time)
 
-- Products / catalog API
-- Orders + checkout (stock, server-side pricing)
-- Messages, reviews, client looks
-- Admin API
+- Dynamic product cards on `/collection` and `/` from the shared catalog
+- Admin authorization for `/api/catalog`
+- Cart, messages, reviews, client looks
+- Server-side pricing / stock validation at checkout
 - AI proxy (keeps the Gemini key on the server)
 
 ## File map
 
-- `server.js` — static serving + auth API (incl. Firebase token exchange)
+- `server.js` — static serving, auth API (incl. Firebase token exchange), catalog API
 - `firebase-config.json` — public Firebase web config
-- `test-auth.js` — auth API tests
-- `store.js` — client data layer + Firebase Auth calls
+- `test-auth.js`, `test-shop.js` — auth and catalog API tests
+- `store.js` — client data layer + Firebase Auth calls + catalog sync
 - `chat.js` — Styla chat widget (still rule-based / direct Gemini)
 - `app.js`, `modern.js` — UI behaviour
 - `*.html` — pages; `styles.css` — styles
 - `data/auth.json` — local user/session store (created on first run)
+- `data/shop.json` — local product/order store (created on first write)

@@ -1,3 +1,18 @@
+// Shared catalog: the server injects its copy before this file runs. Refresh periodically
+// so a product added in the admin panel reaches open customer tabs too (no page reload).
+function adoptCatalog(c) {
+  if (!c) return;
+  if (Array.isArray(c.products)) localStorage.setItem('luxe_products', JSON.stringify(c.products));
+  if (Array.isArray(c.orders)) localStorage.setItem('luxe_orders', JSON.stringify(c.orders));
+}
+adoptCatalog(window.__CATALOG__);
+if (typeof fetch === 'function') {
+  setInterval(() => { fetch('/api/catalog').then(r => r.json()).then(adoptCatalog).catch(() => {}); }, 60000);
+}
+function pushCatalog(part) {
+  try { fetch('/api/catalog', { method: 'PUT', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(part) }).catch(() => {}); } catch (e) {}
+}
+
 // CART
 const CURRENCY = '₹';
 function formatPrice(n) { return CURRENCY + n.toLocaleString('en-IN'); }
@@ -391,7 +406,7 @@ function updateMsgCount() {
 function getOrders() {
   return JSON.parse(localStorage.getItem('luxe_orders') || '[]');
 }
-function saveOrders(o) { localStorage.setItem('luxe_orders', JSON.stringify(o)); }
+function saveOrders(o) { localStorage.setItem('luxe_orders', JSON.stringify(o)); pushCatalog({ orders: o }); }
 
 // Multi-day pricing: 3+ days = 15% off, 7+ days = 25% off (single source of truth used by cart, checkout, detail calc)
 // Members get an extra 10% off on top of the day discount - they stack.
@@ -434,7 +449,7 @@ function getProducts() {
     return prod;
   });
 }
-function saveProducts(p) { localStorage.setItem('luxe_products', JSON.stringify(p)); }
+function saveProducts(p) { localStorage.setItem('luxe_products', JSON.stringify(p)); pushCatalog({ products: p }); }
 var DEFAULT_PRODUCTS = JSON.stringify([
   { id: 1, name: 'Sabyasachi Silk Lehenga', category: 'evening', price: 7499, img: 'https://images.unsplash.com/photo-1539008835657-9e8e9680c956?w=400&q=80', stock: 3, active: true, images: ['https://images.unsplash.com/photo-1539008835657-9e8e9680c956?w=400&q=80', 'https://images.unsplash.com/photo-1566174053879-31528523f8ae?w=400&q=80', 'https://images.unsplash.com/photo-1565483299862-1e4e0b0f45f0?w=400&q=80'] },
   { id: 2, name: 'Tarun Tahiliani Sherwani', category: 'formal', price: 5499, img: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=400&q=80', stock: 4, active: true, images: ['https://images.unsplash.com/photo-1594938298603-c8148c4dae35?w=400&q=80', 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=400&q=80', 'https://images.unsplash.com/photo-1593030761757-71fae45fa0e7?w=400&q=80'] },

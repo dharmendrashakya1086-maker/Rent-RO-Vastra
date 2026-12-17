@@ -100,7 +100,7 @@
       <div class="detail-grid">
 <div>
           <div class="gallery">
-            <img src="https://images.unsplash.com/photo-1539008835657-9e8e9680c956?w=900&q=80" alt="Sabyasachi Silk Lehenga" class="detail-img" id="detailImg">
+            <img fetchpriority="high" decoding="async" src="https://images.unsplash.com/photo-1539008835657-9e8e9680c956?w=900&q=80" alt="Sabyasachi Silk Lehenga" class="detail-img" id="detailImg">
             <div class="gallery-thumbs" id="galleryThumbs"></div>
           </div>
         </div>
@@ -398,7 +398,7 @@ const added = addToCart({
         card.className = 'card';
         card.dataset.productId = p.id;
         card.innerHTML =
-          '<div class="card-img-wrap"><img src="' + p.img.replace('w=400', 'w=600') + '" alt="' + pName + '" class="card-img"></div>' +
+          '<div class="card-img-wrap"><img loading="lazy" decoding="async" src="' + p.img.replace('w=400', 'w=600') + '" alt="' + pName + '" class="card-img"></div>' +
           '<div class="card-body"><div class="card-category">' + (catLabels[p.category] || p.category) + '</div>' +
           '<div class="card-title">' + pName + '</div>' +
           '<div class="card-price"><strong>₹' + effPrice(p).toLocaleString('en-IN') + '</strong>' + (discountPct(p) > 0 ? ' <s style="color:#888;font-size:0.75rem;">₹' + p.price.toLocaleString('en-IN') + '</s>' : '') + ' / day</div></div>' +

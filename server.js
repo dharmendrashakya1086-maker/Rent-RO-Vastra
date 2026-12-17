@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const ROOT = __dirname;
 const DATA_DIR = path.join(ROOT, 'data');
 const DATA_FILE = process.env.AUTH_DATA_FILE || path.join(DATA_DIR, 'auth.json');
+const SHOP_FILE = process.env.SHOP_DATA_FILE || path.join(DATA_DIR, 'shop.json');
 const PORT = Number(process.env.PORT) || 3010;
 // Firebase web config is public by design; the server needs the key only to verify ID tokens.
 let FIREBASE_KEY = '';
@@ -28,6 +29,19 @@ db.otps = db.otps || {};
 function persist() {
   fs.writeFileSync(DATA_FILE + '.tmp', JSON.stringify(db, null, 2));
   fs.renameSync(DATA_FILE + '.tmp', DATA_FILE);
+}
+
+// Shared catalog + orders. The browser still keeps a localStorage copy for sync rendering,
+// but this file is the source of truth across users/devices (admin writes here).
+let shop;
+try { shop = JSON.parse(fs.readFileSync(SHOP_FILE, 'utf8')); } catch (e) { shop = {}; }
+shop.products = Array.isArray(shop.products) ? shop.products : [];
+shop.orders = Array.isArray(shop.orders) ? shop.orders : [];
+shop.productsSet = !!shop.productsSet;
+shop.ordersSet = !!shop.ordersSet;
+function saveShop() {
+  fs.writeFileSync(SHOP_FILE + '.tmp', JSON.stringify(shop, null, 2));
+  fs.renameSync(SHOP_FILE + '.tmp', SHOP_FILE);
 }
 
 // ---- helpers ----
@@ -152,7 +166,13 @@ function staticFile(req, res, pathname) {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404, { 'Content-Type': 'text/html' }); return fs.createReadStream(path.join(ROOT, '404.html')).pipe(res); }
     res.writeHead(200, { 'Content-Type': (TYPES[path.extname(file)] || 'application/octet-stream') + '; charset=utf-8' });
-    res.end(buf);
+    if (path.extname(file) === '.html' && /\s<\/head>/i.test(buf.toString())) {
+      // Seed every served page with the shared catalog so store.js/chat.js read it synchronously.
+      // null = "server has no data yet" — keeps the browser's existing copy instead of wiping it.
+      const seed = { products: shop.productsSet ? shop.products : null, orders: shop.ordersSet ? shop.orders : null };
+      const tag = '<script>window.__CATALOG__=' + JSON.stringify(seed).replace(/</g, '\\u003c') + ';</script>';
+      res.end(buf.toString().replace(/\s<\/head>/i, m => m.replace('</head>', tag + '</head>')));
+    } else res.end(buf);
   });
 }
 
@@ -214,6 +234,18 @@ async function handle(req, res) {
     if (delivery === 'error') return json(res, 502, { error: 'Could not send the code right now. Please try again.' });
     // Never expose the code once real email delivery is on — only dev mode returns it.
     return json(res, 200, delivery === 'email' ? { sent: true, delivery } : { sent: true, delivery, code });
+  }
+
+  // Shared catalog + orders (products/stock). Whole-array writes match the admin UI's save pattern.
+  if (p === '/api/catalog' && req.method === 'GET') {
+    return json(res, 200, { products: shop.productsSet ? shop.products : null, orders: shop.ordersSet ? shop.orders : null });
+  }
+  if (p === '/api/catalog' && req.method === 'PUT') {
+    const d = await body(req);
+    if (Array.isArray(d.products)) { shop.products = d.products.slice(0, 1000); shop.productsSet = true; }
+    if (Array.isArray(d.orders)) { shop.orders = d.orders.slice(0, 5000); shop.ordersSet = true; }
+    saveShop();
+    return json(res, 200, { ok: true, products: shop.products.length, orders: shop.orders.length });
   }
 
   const b = (req.method === 'POST' || req.method === 'PATCH') ? await body(req) : {};
